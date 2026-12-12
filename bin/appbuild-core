@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 VERSION="0.1.0"
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 DATA_DIR="${SYNTH_APPBUILDER_DATA_DIR:-$HOME/.local/share/synth/appbuilder}"
 PROJECTS="${DATA_DIR}/projects"
 TEMPLATE="${ROOT}/template"

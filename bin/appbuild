@@ -1,7 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 DATA_DIR="${SYNTH_APPBUILDER_DATA_DIR:-$HOME/.local/share/synth/appbuilder}"
 PREVIOUS="${ROOT}/bin/appbuild-mirror"
 PROJECTS="${DATA_DIR}/projects"

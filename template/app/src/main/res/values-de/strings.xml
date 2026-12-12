@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_home">Start</string>
+    <string name="menu_shop">Shop</string>
+    <string name="menu_cart">Warenkorb</string>
+    <string name="menu_account">Konto</string>
+    <string name="menu_contact">Kontakt</string>
+    <string name="menu_privacy">Datenschutz</string>
+    <string name="menu_reload">Neu laden</string>
+    <string name="menu_share">Teilen</string>
+    <string name="menu_browser">Im Browser öffnen</string>
+    <string name="offline_title">Keine Verbindung</string>
+    <string name="offline_text">Diese Seite konnte nicht geladen werden.</string>
+    <string name="retry">Erneut versuchen</string>
+    <string name="hamburger">Menü öffnen</string>
+    <string name="section_home">Start</string>
+    <string name="section_shop">Shop</string>
+    <string name="section_cart">Warenkorb</string>
+    <string name="section_account">Konto</string>
+</resources>

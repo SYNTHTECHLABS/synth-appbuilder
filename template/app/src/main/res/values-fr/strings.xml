@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_home">Accueil</string>
+    <string name="menu_shop">Boutique</string>
+    <string name="menu_cart">Panier</string>
+    <string name="menu_account">Compte</string>
+    <string name="menu_contact">Contact</string>
+    <string name="menu_privacy">Confidentialité</string>
+    <string name="menu_reload">Actualiser</string>
+    <string name="menu_share">Partager</string>
+    <string name="menu_browser">Ouvrir dans le navigateur</string>
+    <string name="offline_title">Hors connexion</string>
+    <string name="offline_text">Cette page n’a pas pu être chargée.</string>
+    <string name="retry">Réessayer</string>
+    <string name="hamburger">Ouvrir le menu</string>
+    <string name="section_home">Accueil</string>
+    <string name="section_shop">Boutique</string>
+    <string name="section_cart">Panier</string>
+    <string name="section_account">Compte</string>
+</resources>

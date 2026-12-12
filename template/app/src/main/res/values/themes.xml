@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SynthShop" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/brand_secondary</item>
+        <item name="colorSecondary">@color/brand_secondary</item>
+        <item name="colorSurface">@color/synth_surface</item>
+        <item name="colorOnSurface">@color/synth_on_surface</item>
+        <item name="android:colorAccent">@color/brand_secondary</item>
+        <item name="android:windowBackground">@color/synth_background</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:navigationBarColor">@color/synth_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+
+    <style name="Theme.SynthShop.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_layer</item>
+        <item name="postSplashScreenTheme">@style/Theme.SynthShop</item>
+    </style>
+</resources>

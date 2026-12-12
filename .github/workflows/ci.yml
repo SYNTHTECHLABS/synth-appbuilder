@@ -1,0 +1,17 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: Syntax check (server + kit)
+        run: |
+          node --check src/server.js
+          node --check src/synth-kit.js
+      - name: Shell lint (engine + scripts)
+        run: for f in bin/appbuild bin/appbuild-mirror bin/appbuild-core scripts/synth-appbuilder install.sh update.sh uninstall.sh tests/smoke.sh; do bash -n "$f"; done
+      - name: Smoke test (control server, no Gradle build)
+        run: bash tests/smoke.sh

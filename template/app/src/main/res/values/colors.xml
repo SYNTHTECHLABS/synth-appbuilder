@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="synth_background">#05090E</color>
+    <color name="synth_surface">#0B1218</color>
+    <color name="synth_surface_2">#101A22</color>
+    <color name="synth_on_surface">#F3F7FA</color>
+    <color name="synth_muted">#9AA9B4</color>
+    <color name="synth_divider">#22313B</color>
+    <color name="synth_white">#FFFFFF</color>
+</resources>

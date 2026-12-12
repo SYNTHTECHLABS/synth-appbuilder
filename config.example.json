@@ -1,0 +1,7 @@
+{
+  "_comment": "Created by the setup wizard at ~/.config/synth/appbuilder/config.json (0600). Never commit a real token.",
+  "schema": "synth-appbuilder-config/1",
+  "port": 4912,
+  "bind": "127.0.0.1",
+  "token": "<generated-at-setup>"
+}

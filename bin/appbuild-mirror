@@ -1,0 +1,219 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -Eeuo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DATA_DIR="${SYNTH_APPBUILDER_DATA_DIR:-$HOME/.local/share/synth/appbuilder}"
+CORE="${ROOT}/bin/appbuild-core"
+PROJECTS="${DATA_DIR}/projects"
+INTERNAL_OUTPUTS="${DATA_DIR}/outputs"
+DOWNLOADS_ROOT="${SYNTH_APPBUILDER_DOWNLOADS:-$HOME/storage/downloads/SYNTH.AppBuilder}"
+
+[[ -x "$CORE" ]] || { echo "[SYNTH.AppBuilder] Core CLI missing: $CORE" >&2; exit 1; }
+mkdir -p "$DOWNLOADS_ROOT"
+
+get_domain() {
+  local slug="$1"
+  local conf="${PROJECTS}/${slug}/app.conf"
+  [[ -f "$conf" ]] || return 1
+  # shellcheck disable=SC1090
+  source "$conf"
+  local d="${BASE_URL:-unknown-domain}"
+  d="${d#*://}"
+  d="${d%%/*}"
+  d="${d#www.}"
+  d="${d%%:*}"
+  d="$(printf '%s' "$d" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9._-')"
+  [[ -n "$d" ]] || d="unknown-domain"
+  printf '%s' "$d"
+}
+
+copy_asset_if_present() {
+  local slug="$1" stem="$2" target="$3"
+  local f ext
+  for ext in png jpg jpeg; do
+    f="${PROJECTS}/${slug}/assets/${stem}.${ext}"
+    if [[ -f "$f" ]]; then
+      cp -f "$f" "${target}/${stem}.${ext}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+mirror_project_snapshot() {
+  local slug="$1" domain="$2"
+  local target="${DOWNLOADS_ROOT}/${domain}/PROJECT"
+  mkdir -p "$target"
+  cp -f "${PROJECTS}/${slug}/app.conf" "$target/app.conf.snapshot" 2>/dev/null || true
+  copy_asset_if_present "$slug" "app-icon" "$target" || cp -f "${PROJECTS}/${slug}/assets/icon.png" "$target/app-icon.png" 2>/dev/null || true
+  copy_asset_if_present "$slug" "splash-icon" "$target" || true
+}
+
+find_sdk() {
+  local c
+  for c in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$HOME/android-sdk" "$HOME/Android/Sdk"; do
+    [[ -n "$c" && -d "$c/build-tools" ]] && { printf '%s' "$c"; return 0; }
+  done
+  return 1
+}
+
+find_apksigner() {
+  local sdk
+  sdk="$(find_sdk)" || return 1
+  find "$sdk/build-tools" -type f -name apksigner 2>/dev/null | sort -V | tail -n1
+}
+
+verify_apk_file() {
+  local apk="$1" report="$2"
+  local aps
+  aps="$(find_apksigner || true)"
+  [[ -n "$aps" && -x "$aps" ]] || { echo "[WARN] apksigner not found; signature could not be verified." >&2; return 2; }
+  mkdir -p "$(dirname "$report")"
+  {
+    echo "SYNTH.AppBuilder Signature Report"
+    echo "APK: $apk"
+    echo "UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo
+    "$aps" verify --verbose --print-certs "$apk"
+    echo
+    echo "SIGNATURE_VERIFY: PASS"
+  } 2>&1 | tee "$report"
+}
+
+verify_aab_file() {
+  local aab="$1" report="$2"
+  mkdir -p "$(dirname "$report")"
+  {
+    echo "SYNTH.AppBuilder AAB Signature Report"
+    echo "AAB: $aab"
+    echo "UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo
+    jarsigner -verify -verbose -certs "$aab"
+    echo
+    echo "SIGNATURE_VERIFY: PASS"
+  } 2>&1 | tee "$report"
+}
+
+mirror_apk() {
+  local slug="$1" mode="$2" domain="$3"
+  local marker="${PROJECTS}/${slug}/last-apk.txt"
+  [[ -f "$marker" ]] || return 1
+  local src
+  src="$(cat "$marker")"
+  [[ -f "$src" ]] || return 1
+  local dir="${DOWNLOADS_ROOT}/${domain}/APK"
+  mkdir -p "$dir"
+  local dest="${dir}/$(basename "$src")"
+  cp -f "$src" "$dest"
+  [[ -f "${src}.sha256" ]] && cp -f "${src}.sha256" "${dest}.sha256"
+  cp -f "$src" "${dir}/LATEST-${mode}.apk"
+  sha256sum "${dir}/LATEST-${mode}.apk" > "${dir}/LATEST-${mode}.apk.sha256"
+  echo "SYNTH_DOWNLOAD_EXPORT: $dest"
+}
+
+mirror_aab() {
+  local slug="$1" domain="$2"
+  local src=""
+  if [[ -L "${INTERNAL_OUTPUTS}/${slug}-latest.aab" ]]; then
+    src="$(readlink -f "${INTERNAL_OUTPUTS}/${slug}-latest.aab" || true)"
+  fi
+  if [[ -z "$src" || ! -f "$src" ]]; then
+    src="$(find "$INTERNAL_OUTPUTS" -maxdepth 1 -type f -name "${slug}-v*-release-*.aab" -print 2>/dev/null | sort | tail -n1)"
+  fi
+  [[ -n "$src" && -f "$src" ]] || return 1
+  local dir="${DOWNLOADS_ROOT}/${domain}/AAB"
+  mkdir -p "$dir"
+  local dest="${dir}/$(basename "$src")"
+  cp -f "$src" "$dest"
+  [[ -f "${src}.sha256" ]] && cp -f "${src}.sha256" "${dest}.sha256"
+  cp -f "$src" "${dir}/LATEST-release.aab"
+  sha256sum "${dir}/LATEST-release.aab" > "${dir}/LATEST-release.aab.sha256"
+  echo "SYNTH_DOWNLOAD_EXPORT: $dest"
+}
+
+latest_apk_for_slug() {
+  local slug="$1"
+  local marker="${PROJECTS}/${slug}/last-apk.txt"
+  if [[ -f "$marker" ]]; then
+    local src
+    src="$(cat "$marker")"
+    [[ -f "$src" ]] && { printf '%s' "$src"; return 0; }
+  fi
+  find "$INTERNAL_OUTPUTS" -maxdepth 1 -type f -name "${slug}-v*-*.apk" -print 2>/dev/null | sort | tail -n1
+}
+
+cmd="${1:-help}"
+slug="${2:-}"
+
+case "$cmd" in
+  build)
+    mode="${3:-debug}"
+    domain="$(get_domain "$slug")" || { echo "Unknown project: $slug" >&2; exit 1; }
+    logdir="${DOWNLOADS_ROOT}/${domain}/LOGS"
+    mkdir -p "$logdir"
+    logfile="${logdir}/build-${mode}-$(date +%Y%m%d-%H%M%S).log"
+    echo "[SYNTH.AppBuilder v0.3] Domain output: ${DOWNLOADS_ROOT}/${domain}/"
+    echo "[SYNTH.AppBuilder v0.3] Build log: $logfile"
+    set +e
+    "$CORE" "$@" 2>&1 | tee "$logfile"
+    status=${PIPESTATUS[0]}
+    set -e
+    if [[ $status -eq 0 ]]; then
+      src="$(latest_apk_for_slug "$slug")"
+      if [[ -n "$src" && -f "$src" ]]; then
+        if verify_apk_file "$src" "${DOWNLOADS_ROOT}/${domain}/APK/SIGNATURE.txt"; then
+          :
+        else
+          status=1
+          echo "[ERROR] APK signature verification failed." >&2
+        fi
+      else
+        echo "[ERROR] Built APK could not be located for verification." >&2
+        status=1
+      fi
+    fi
+    if [[ $status -eq 0 ]]; then
+      mirror_project_snapshot "$slug" "$domain"
+      mirror_apk "$slug" "$mode" "$domain" || { echo "[WARN] APK export mirror failed" >&2; status=1; }
+    fi
+    exit "$status"
+    ;;
+  bundle)
+    domain="$(get_domain "$slug")" || { echo "Unknown project: $slug" >&2; exit 1; }
+    logdir="${DOWNLOADS_ROOT}/${domain}/LOGS"
+    mkdir -p "$logdir"
+    logfile="${logdir}/bundle-release-$(date +%Y%m%d-%H%M%S).log"
+    echo "[SYNTH.AppBuilder v0.3] Domain output: ${DOWNLOADS_ROOT}/${domain}/"
+    echo "[SYNTH.AppBuilder v0.3] Build log: $logfile"
+    set +e
+    "$CORE" "$@" 2>&1 | tee "$logfile"
+    status=${PIPESTATUS[0]}
+    set -e
+    if [[ $status -eq 0 ]]; then
+      src=""
+      if [[ -L "${INTERNAL_OUTPUTS}/${slug}-latest.aab" ]]; then src="$(readlink -f "${INTERNAL_OUTPUTS}/${slug}-latest.aab" || true)"; fi
+      if [[ -z "$src" || ! -f "$src" ]]; then src="$(find "$INTERNAL_OUTPUTS" -maxdepth 1 -type f -name "${slug}-v*-release-*.aab" -print 2>/dev/null | sort | tail -n1)"; fi
+      if [[ -n "$src" && -f "$src" ]]; then
+        verify_aab_file "$src" "${DOWNLOADS_ROOT}/${domain}/AAB/SIGNATURE.txt" || status=$?
+      else
+        echo "[ERROR] Built AAB could not be located for verification." >&2
+        status=1
+      fi
+    fi
+    if [[ $status -eq 0 ]]; then
+      mirror_project_snapshot "$slug" "$domain"
+      mirror_aab "$slug" "$domain" || { echo "[WARN] AAB export mirror failed" >&2; status=1; }
+    fi
+    exit "$status"
+    ;;
+  verify)
+    domain="$(get_domain "$slug")" || { echo "Unknown project: $slug" >&2; exit 1; }
+    src="$(latest_apk_for_slug "$slug")"
+    [[ -n "$src" && -f "$src" ]] || { echo "No APK found for $slug" >&2; exit 1; }
+    echo "[SYNTH.AppBuilder v0.3] Verifying: $src"
+    verify_apk_file "$src" "${DOWNLOADS_ROOT}/${domain}/APK/SIGNATURE.txt"
+    ;;
+  *)
+    exec "$CORE" "$@"
+    ;;
+esac

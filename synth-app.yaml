@@ -1,0 +1,20 @@
+schema: 1
+id: appbuilder
+name: SYNTH.APPBUILDER
+version: 0.1.0
+category: infrastructure
+runtime: termux
+standalone: true
+summary: Turn a store URL (Shopify or any https site) into an installable, signed Android APK/AAB. Zero-dependency Node control server on a bundled bash build engine (template render -> Gradle -> sign -> verify -> export). Requires a device Android toolchain; keystores stay local, never in the repo.
+web: { bind: 127.0.0.1, default_port: 4912, health_path: /api/v1/health }
+dependencies:
+  node: ">=18"
+  npm_packages: []
+  external:
+    - { name: openjdk-17, note: "JDK 17 for Gradle/Android build (pkg install openjdk-17)" }
+    - { name: android-sdk, note: "Android SDK: platforms;android-35 + build-tools;35.0.0 under ~/android-sdk (sdkmanager)" }
+    - { name: aapt2, note: "native Termux aapt2 (pkg install aapt2); AGP's Maven aapt2 does not run on Android" }
+    - { name: gradle, note: "bundled 8.7 wrapper in template/ — not installed globally; distribution downloaded on first build" }
+    - { name: termux-setup-storage, note: "for exporting APK/AAB to the Downloads folder" }
+permissions: { android_storage: true, root: false }
+release: { status: beta, visibility: private, license: Apache-2.0 }

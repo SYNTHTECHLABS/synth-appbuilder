@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#070d0c">
+<title>SYNTH.APPBUILDER</title>
+<link rel="stylesheet" href="/web/base.css">
+<style>
+  .bar{height:8px;border-radius:999px;background:var(--line);overflow:hidden;margin:8px 0}
+  .bar > i{display:block;height:100%;width:0;background:var(--green);transition:width .3s}
+  .log{background:#060b0a;border:1px solid var(--line);border-radius:10px;padding:10px;font:12px/1.5 ui-monospace,Menlo,monospace;max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+  .log .e{color:#ff9b9b}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .asset{display:flex;align-items:center;gap:10px;margin-top:8px}
+  .asset img{width:48px;height:48px;border-radius:10px;border:1px solid var(--line);object-fit:cover;background:#0b1413}
+  label{display:block;font-size:12px;color:var(--sub);margin:10px 0 4px}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  .row .btn{flex:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><div class="logo">S</div><div><h1>SYNTH.APPBUILDER</h1><div class="sub" id="ver">loading…</div></div>
+    <div class="live"><span class="dot" id="dot"></span><span id="liveTxt">live</span></div></div>
+
+  <div class="card" id="tokbar" style="display:none">
+    <b>Access token required.</b>
+    <div class="sub" style="margin:6px 0">Needed for changes (create project, build, signing key).</div>
+    <input id="tokInput" placeholder="Paste token" autocomplete="off" style="margin-top:4px">
+    <button class="btn primary" id="tokSave" style="margin-top:8px;width:100%">Save token</button>
+  </div>
+
+  <div class="warn" id="doctorBar" style="margin-bottom:12px">Checking the Android toolchain…</div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="card">
+    <div class="sub" style="margin-bottom:8px">New app from a store URL</div>
+    <label>Project id (a-z 0-9 -, 2–40)</label>
+    <input id="pslug" placeholder="myshop" autocomplete="off">
+    <label>App name</label>
+    <input id="pname" placeholder="My Shop" autocomplete="off">
+    <label>Store URL (must start with https://)</label>
+    <input id="purl" placeholder="https://myshop.com" autocomplete="off" inputmode="url">
+    <label>Android package id</label>
+    <input id="pappid" placeholder="com.myshop.app" autocomplete="off">
+    <button class="btn primary" id="create" style="margin-top:12px;width:100%">▶ Create project</button>
+  </div>
+
+  <div class="card">
+    <div class="sub" style="margin-bottom:8px">Projects</div>
+    <div id="list" class="empty">—</div>
+  </div>
+
+  <div class="card" id="detailCard" style="display:none">
+    <div style="display:flex;align-items:center;gap:8px">
+      <div class="sub" style="flex:1">Project: <b id="dName" style="color:var(--text)"></b></div>
+      <button class="btn ghost" id="dClose">close</button>
+    </div>
+    <div class="sub" id="dMeta" style="margin-top:4px"></div>
+
+    <label style="margin-top:14px">App name</label>
+    <input id="fName">
+    <div class="grid2">
+      <div><label>Store URL (https)</label><input id="fUrl"></div>
+      <div><label>Package id</label><input id="fAppId"></div>
+    </div>
+    <div class="grid2">
+      <div><label>Version name</label><input id="fVName"></div>
+      <div><label>Version code</label><input id="fVCode" inputmode="numeric"></div>
+    </div>
+    <div class="grid2">
+      <div><label>Brand primary</label><input id="fPrimary" placeholder="#111827"></div>
+      <div><label>Brand secondary</label><input id="fSecondary" placeholder="#2563EB"></div>
+    </div>
+    <button class="btn" id="dSave" style="margin-top:12px;width:100%">Save settings</button>
+
+    <div class="grid2" style="margin-top:14px">
+      <div>
+        <label>App icon (PNG/JPG)</label>
+        <div class="asset"><img id="imgIcon" alt=""><input type="file" id="fIcon" accept="image/png,image/jpeg" style="flex:1"></div>
+      </div>
+      <div>
+        <label>Splash icon (PNG/JPG)</label>
+        <div class="asset"><img id="imgSplash" alt=""><input type="file" id="fSplash" accept="image/png,image/jpeg" style="flex:1"></div>
+      </div>
+    </div>
+
+    <label style="margin-top:14px">Release signing key (keystore)</label>
+    <div class="sub" style="margin-bottom:4px">Only needed for release/bundle. Stored locally under ~/.synth/secrets, never in the repo.</div>
+    <div class="grid2">
+      <div><input id="fPass" type="password" placeholder="Keystore password (min 8)"></div>
+      <div><input id="fPass2" type="password" placeholder="Repeat password"></div>
+    </div>
+    <button class="btn" id="dKeygen" style="margin-top:8px;width:100%">Create / replace signing key</button>
+
+    <label style="margin-top:14px">Build</label>
+    <div class="row">
+      <button class="btn primary" data-mode="debug" id="bDebug">Debug APK</button>
+      <button class="btn" data-mode="release" id="bRelease">Release APK</button>
+      <button class="btn" data-mode="bundle" id="bBundle">Release AAB</button>
+    </div>
+    <button class="btn ghost" id="bVerify" style="margin-top:8px;width:100%">Verify signature</button>
+
+    <div id="jobBox" style="display:none;margin-top:14px">
+      <div class="sub" id="jobStage">—</div>
+      <div class="bar"><i id="jobBar"></i></div>
+      <div class="log" id="jobLog"></div>
+    </div>
+
+    <label style="margin-top:14px">Artifacts</label>
+    <div id="dArtifacts" class="empty">—</div>
+  </div>
+</div>
+<div id="toast"></div>
+<script>
+var $=function(s){return document.getElementById(s)};
+var TOKEN=null;try{TOKEN=localStorage.getItem('synth_appbuilder_token')}catch(e){}
+var CUR=null, ES=null;
+function toast(m){var t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(function(){t.classList.remove('show')},3000)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]})}
+function hdr(){var h={'Content-Type':'application/json'};if(TOKEN)h['X-Synth-Token']=TOKEN;return h}
+function needTok(){if(!TOKEN){$('tokbar').style.display='block';toast('Token required');return true}return false}
+function api(path,opt){return fetch(path,opt).then(function(r){return r.json().then(function(j){return{status:r.status,body:j}})})}
+
+function doctor(){
+  fetch('/api/v1/doctor').then(function(r){return r.json()}).then(function(d){
+    var el=$('doctorBar');
+    if(d.ok){el.className='card';el.innerHTML='<b style="color:var(--green)">✓ Android toolchain ready.</b> <span class="sub">Debug builds self-sign; release needs a signing key (below).</span>'}
+    else{el.className='warn';el.innerHTML='<b>⚠ Toolchain incomplete.</b> This tool builds a <b>real signed APK</b> and needs JDK 17, the Android SDK, build-tools and aapt2 on this device. See <b>docs/REQUIREMENTS.md</b>.<pre style="margin-top:6px;white-space:pre-wrap">'+esc((d.output||'').slice(0,1200))+'</pre>'}
+  }).catch(function(){})
+}
+function refresh(){
+  fetch('/api/v1/status').then(function(r){return r.json()}).then(function(s){
+    $('dot').classList.remove('bad');$('liveTxt').textContent='live';$('ver').textContent='v'+(s.version||'?');
+    $('kpis').innerHTML='<div class="kpi b"><small>Projects</small><b>'+(s.projects||0)+'</b></div>'+
+      '<div class="kpi g"><small>Active jobs</small><b>'+(s.activeJobs||0)+'</b></div>';
+  }).catch(function(){$('dot').classList.add('bad');$('liveTxt').textContent='offline'});
+  fetch('/api/v1/projects').then(function(r){return r.json()}).then(function(d){
+    var ps=(d&&d.projects)||[];
+    $('list').className=ps.length?'':'empty';
+    $('list').innerHTML=ps.length?ps.map(function(p){
+      var badges=(p.hasAppIcon?'<span class="badge b-ok">icon</span> ':'')+(p.hasSigning?'<span class="badge b-ok">key</span> ':'<span class="badge b-warn">no key</span> ');
+      return '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="font-size:14px;font-weight:700">'+esc(p.APP_NAME||p.slug)+'</div>'+
+        '<div class="sub">'+esc(p.domain||'')+' · '+esc(p.APP_ID||'')+' · v'+esc(p.VERSION_NAME||'')+'</div>'+
+        '<div style="margin:6px 0">'+badges+'</div>'+
+        '<button class="btn ghost" onclick="openProject(\''+esc(p.slug)+'\')">Open</button></div>';
+    }).join(''):'No projects yet. Create one above.';
+  }).catch(function(){});
+}
+
+$('create').onclick=function(){
+  if(needTok())return;
+  var body={slug:$('pslug').value.trim().toLowerCase(),APP_NAME:$('pname').value.trim()||$('pslug').value.trim(),BASE_URL:$('purl').value.trim(),APP_ID:$('pappid').value.trim()};
+  if(!body.slug){toast('Project id missing');return}
+  if(!/^https:\/\//i.test(body.BASE_URL)){toast('Store URL must start with https://');return}
+  api('/api/v1/projects',{method:'POST',headers:hdr(),body:JSON.stringify(body)}).then(function(r){
+    if(r.status===201){toast('Project created');$('pslug').value=$('pname').value=$('purl').value=$('pappid').value='';refresh();openProject(body.slug)}
+    else{toast(r.body.message||'Error');if(r.status===401)$('tokbar').style.display='block'}
+  }).catch(function(){toast('Connection error')});
+};
+
+window.openProject=function(slug){
+  fetch('/api/v1/projects/'+encodeURIComponent(slug)).then(function(r){return r.json()}).then(function(d){
+    if(!d.ok){toast(d.message||'not found');return}
+    var p=d.project;CUR=slug;
+    $('detailCard').style.display='block';$('dName').textContent=p.APP_NAME||slug;
+    $('dMeta').textContent=p.domain+' · '+p.APP_ID;
+    $('fName').value=p.APP_NAME||'';$('fUrl').value=p.BASE_URL||'';$('fAppId').value=p.APP_ID||'';
+    $('fVName').value=p.VERSION_NAME||'';$('fVCode').value=p.VERSION_CODE||'';
+    $('fPrimary').value=p.BRAND_PRIMARY||'';$('fSecondary').value=p.BRAND_SECONDARY||'';
+    var bust='?t='+Date.now();
+    $('imgIcon').src=p.hasAppIcon?('/api/v1/project-asset?slug='+slug+'&kind=app-icon'+bust):'';
+    $('imgSplash').src=p.hasSplashIcon?('/api/v1/project-asset?slug='+slug+'&kind=splash-icon'+bust):'';
+    $('jobBox').style.display='none';$('jobLog').innerHTML='';
+    loadArtifacts(slug);
+    try{$('detailCard').scrollIntoView({behavior:'smooth'})}catch(e){}
+  });
+};
+$('dClose').onclick=function(){$('detailCard').style.display='none';CUR=null;if(ES){ES.close();ES=null}};
+
+$('dSave').onclick=function(){
+  if(needTok()||!CUR)return;
+  var body={APP_NAME:$('fName').value,BASE_URL:$('fUrl').value,APP_ID:$('fAppId').value,VERSION_NAME:$('fVName').value,VERSION_CODE:$('fVCode').value,BRAND_PRIMARY:$('fPrimary').value,BRAND_SECONDARY:$('fSecondary').value};
+  api('/api/v1/projects/'+CUR,{method:'PUT',headers:hdr(),body:JSON.stringify(body)}).then(function(r){
+    toast(r.status===200?'Saved':(r.body.message||'Error'));if(r.status===200)refresh();
+  });
+};
+
+function uploadImage(kind,file){
+  if(needTok()||!CUR||!file)return;
+  if(file.size>12*1024*1024){toast('Image too large (max 12 MB)');return}
+  var fr=new FileReader();
+  fr.onload=function(){
+    api('/api/v1/projects/'+CUR+'/'+kind,{method:'POST',headers:hdr(),body:JSON.stringify({data:fr.result})}).then(function(r){
+      if(r.status===200){toast(kind+' uploaded');var img=$(kind==='app-icon'?'imgIcon':'imgSplash');img.src='/api/v1/project-asset?slug='+CUR+'&kind='+kind+'?t='+Date.now()}
+      else toast(r.body.message||'Error');
+    });
+  };
+  fr.readAsDataURL(file);
+}
+$('fIcon').onchange=function(){uploadImage('app-icon',this.files[0])};
+$('fSplash').onchange=function(){uploadImage('splash-icon',this.files[0])};
+
+$('dKeygen').onclick=function(){
+  if(needTok()||!CUR)return;
+  var p=$('fPass').value,p2=$('fPass2').value;
+  if(p.length<8){toast('Password needs 8+ chars');return}
+  if(p!==p2){toast('Passwords do not match');return}
+  api('/api/v1/projects/'+CUR+'/keygen',{method:'POST',headers:hdr(),body:JSON.stringify({password:p,password2:p2})}).then(function(r){
+    if(r.status===202){$('fPass').value=$('fPass2').value='';watchJob(r.body.job)}else toast(r.body.message||'Error');
+  });
+};
+function build(mode){
+  if(needTok()||!CUR)return;
+  api('/api/v1/projects/'+CUR+'/build',{method:'POST',headers:hdr(),body:JSON.stringify({mode:mode})}).then(function(r){
+    if(r.status===202)watchJob(r.body.job);else toast(r.body.message||'Error');
+  });
+}
+$('bDebug').onclick=function(){build('debug')};
+$('bRelease').onclick=function(){build('release')};
+$('bBundle').onclick=function(){build('bundle')};
+$('bVerify').onclick=function(){
+  if(needTok()||!CUR)return;
+  api('/api/v1/projects/'+CUR+'/verify',{method:'POST',headers:hdr()}).then(function(r){
+    if(r.status===202)watchJob(r.body.job);else toast(r.body.message||'Error');
+  });
+};
+
+function appendLog(line,stream){var el=$('jobLog');var span=document.createElement('div');if(stream==='stderr')span.className='e';span.textContent=line;el.appendChild(span);el.scrollTop=el.scrollHeight}
+function setBar(pct,stage){$('jobBar').style.width=(pct||0)+'%';$('jobStage').textContent=stage||''}
+function watchJob(job){
+  $('jobBox').style.display='block';$('jobLog').innerHTML='';setBar(job.progress,job.stage);
+  if(ES){ES.close();ES=null}
+  ES=new EventSource('/api/v1/jobs/'+job.id+'/events');
+  ES.onmessage=function(ev){
+    var d;try{d=JSON.parse(ev.data)}catch(e){return}
+    if(d.type==='snapshot'){(d.job.lines||[]).forEach(function(l){appendLog(l.line,l.stream)});setBar(d.job.progress,d.job.stage)}
+    else if(d.type==='line'){appendLog(d.line,d.stream);setBar(d.progress,d.stage)}
+    else if(d.type==='progress'){setBar(d.progress,d.stage)}
+    else if(d.type==='done'){setBar(d.progress,d.stage);toast(d.status==='success'?'Done ✓':'Failed ✗');ES.close();ES=null;if(CUR){loadArtifacts(CUR);refresh();fetch('/api/v1/projects/'+CUR).then(function(r){return r.json()}).then(function(x){if(x.ok)$('dMeta').textContent=x.project.domain+' · '+x.project.APP_ID})}}
+  };
+  ES.onerror=function(){if(ES){ES.close();ES=null}};
+}
+function loadArtifacts(slug){
+  fetch('/api/v1/projects/'+encodeURIComponent(slug)+'/artifacts').then(function(r){return r.json()}).then(function(d){
+    var a=(d&&d.artifacts)||[];
+    $('dArtifacts').className=a.length?'':'empty';
+    $('dArtifacts').innerHTML=a.length?a.map(function(f){
+      var dl=/\.(apk|aab)$/i.test(f.name);
+      return '<div style="padding:7px 0;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center">'+
+        '<div style="flex:1"><div style="font-size:13px;font-weight:700">'+esc(f.name)+'</div><div class="sub">'+esc(f.type)+' · '+(f.size/1048576).toFixed(2)+' MB · '+esc((f.mtime||'').slice(0,16).replace('T',' '))+'</div></div>'+
+        (dl?'<a class="btn ghost" href="/api/v1/artifact?file='+encodeURIComponent(f.name)+'" download>Download</a>':'')+'</div>';
+    }).join(''):'No builds yet.';
+  });
+}
+
+$('tokSave').onclick=function(){var v=$('tokInput').value.trim();if(!v)return;TOKEN=v;try{localStorage.setItem('synth_appbuilder_token',v)}catch(e){}$('tokbar').style.display='none';toast('Token saved')};
+if(!TOKEN)$('tokbar').style.display='block';
+doctor();refresh();setInterval(refresh,5000);
+</script>
+</body>
+</html>

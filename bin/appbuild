@@ -1,0 +1,141 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -Eeuo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DATA_DIR="${SYNTH_APPBUILDER_DATA_DIR:-$HOME/.local/share/synth/appbuilder}"
+PREVIOUS="${ROOT}/bin/appbuild-mirror"
+PROJECTS="${DATA_DIR}/projects"
+DOWNLOADS="${SYNTH_APPBUILDER_DOWNLOADS:-$HOME/storage/downloads/SYNTH.AppBuilder}"
+SECRETS="${SYNTH_APPBUILDER_SECRETS:-$HOME/.synth/secrets/appbuilder}"
+
+[[ -x "$PREVIOUS" ]] || { echo "[ERROR] V0.3 wrapper missing: $PREVIOUS" >&2; exit 1; }
+
+get_domain() {
+  local slug="$1"
+  local conf="${PROJECTS}/${slug}/app.conf"
+  [[ -f "$conf" ]] || return 1
+  # shellcheck disable=SC1090
+  source "$conf"
+  local d="${BASE_URL:-unknown-domain}"
+  d="${d#*://}"
+  d="${d%%/*}"
+  d="${d#www.}"
+  d="${d%%:*}"
+  d="$(printf '%s' "$d" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9._-')"
+  [[ -n "$d" ]] || d="unknown-domain"
+  printf '%s' "$d"
+}
+
+find_sdk() {
+  local c
+  for c in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$HOME/android-sdk" "$HOME/Android/Sdk"; do
+    [[ -n "$c" && -d "$c/build-tools" ]] && { printf '%s' "$c"; return 0; }
+  done
+  return 1
+}
+
+find_apksigner() {
+  local sdk
+  sdk="$(find_sdk)" || return 1
+  find "$sdk/build-tools" -type f -name apksigner 2>/dev/null | sort -V | tail -n1
+}
+
+normalize_hex() {
+  tr '[:upper:]' '[:lower:]' | tr -d ':[:space:]'
+}
+
+latest_release_apk() {
+  local domain="$1"
+  local f="${DOWNLOADS}/${domain}/APK/LATEST-release.apk"
+  [[ -f "$f" ]] && { printf '%s' "$f"; return 0; }
+  return 1
+}
+
+verify_release_key_match() {
+  local slug="$1"
+  local domain apk aps envfile report signer_line apk_sha key_line key_sha
+
+  domain="$(get_domain "$slug")" || { echo "[ERROR] Unknown project: $slug" >&2; return 1; }
+  apk="$(latest_release_apk "$domain")" || { echo "[ERROR] Release APK not found for $slug" >&2; return 1; }
+  aps="$(find_apksigner)" || { echo "[ERROR] apksigner not found." >&2; return 1; }
+
+  envfile="${SECRETS}/${slug}/signing.env"
+  [[ -f "$envfile" ]] || { echo "[ERROR] Release signing profile missing: $envfile" >&2; return 1; }
+
+  # shellcheck disable=SC1090
+  source "$envfile"
+  : "${SYNTH_KEYSTORE_FILE:?Missing SYNTH_KEYSTORE_FILE}"
+  : "${SYNTH_KEYSTORE_ALIAS:?Missing SYNTH_KEYSTORE_ALIAS}"
+  : "${SYNTH_KEYSTORE_PASSWORD:?Missing SYNTH_KEYSTORE_PASSWORD}"
+  : "${SYNTH_KEY_PASSWORD:?Missing SYNTH_KEY_PASSWORD}"
+
+  [[ -f "$SYNTH_KEYSTORE_FILE" ]] || { echo "[ERROR] Keystore missing: $SYNTH_KEYSTORE_FILE" >&2; return 1; }
+
+  report="${DOWNLOADS}/${domain}/APK/SIGNING-CHAIN.txt"
+  mkdir -p "$(dirname "$report")"
+
+  echo "[SIGNING] Verifying APK cryptographically..."
+  "$aps" verify --verbose --print-certs "$apk"
+
+  signer_line="$("$aps" verify --print-certs "$apk" 2>/dev/null | grep -i -m1 'Signer #1 certificate SHA-256 digest:' || true)"
+  apk_sha="$(printf '%s\n' "$signer_line" | sed 's/.*digest:[[:space:]]*//' | normalize_hex)"
+
+  key_line="$(keytool -list -v \
+      -keystore "$SYNTH_KEYSTORE_FILE" \
+      -alias "$SYNTH_KEYSTORE_ALIAS" \
+      -storepass "$SYNTH_KEYSTORE_PASSWORD" 2>/dev/null \
+      | grep -i -m1 'SHA256:' || true)"
+  key_sha="$(printf '%s\n' "$key_line" | sed 's/.*SHA256:[[:space:]]*//' | normalize_hex)"
+
+  {
+    echo "SYNTH.AppBuilder v0.4 Signing Chain Report"
+    echo "UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "Project: $slug"
+    echo "APK: $apk"
+    echo "Keystore: $SYNTH_KEYSTORE_FILE"
+    echo "Alias: $SYNTH_KEYSTORE_ALIAS"
+    echo
+    echo "APK_SIGNER_SHA256=$apk_sha"
+    echo "KEYSTORE_SHA256=$key_sha"
+  } > "$report"
+
+  if [[ -z "$apk_sha" || -z "$key_sha" ]]; then
+    echo "SIGNER_KEY_MATCH: FAIL" | tee -a "$report"
+    echo "[ERROR] Certificate fingerprint could not be resolved." >&2
+    return 1
+  fi
+
+  if [[ "$apk_sha" != "$key_sha" ]]; then
+    echo "SIGNER_KEY_MATCH: FAIL" | tee -a "$report"
+    echo "[ERROR] APK signer does NOT match project release keystore." >&2
+    echo "[ERROR] APK signer: $apk_sha" >&2
+    echo "[ERROR] Key signer: $key_sha" >&2
+    return 1
+  fi
+
+  echo "APK_SIGNATURE_VERIFY: PASS" | tee -a "$report"
+  echo "SIGNER_KEY_MATCH: PASS" | tee -a "$report"
+  echo "[OK] Release APK is signed with this project's configured release key."
+  echo "[INFO] Play Protect may still scan a sideloaded/unknown APK; that is separate from APK signature validity."
+}
+
+cmd="${1:-help}"
+slug="${2:-}"
+
+case "$cmd" in
+  build)
+    mode="${3:-debug}"
+    "$PREVIOUS" "$@"
+    status=$?
+    if [[ $status -eq 0 && "$mode" == "release" ]]; then
+      verify_release_key_match "$slug"
+    fi
+    ;;
+  verify-release|signing-doctor)
+    [[ -n "$slug" ]] || { echo "Usage: appbuild signing-doctor <slug>" >&2; exit 2; }
+    verify_release_key_match "$slug"
+    ;;
+  *)
+    exec "$PREVIOUS" "$@"
+    ;;
+esac

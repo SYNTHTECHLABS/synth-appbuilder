@@ -1,0 +1,109 @@
+plugins {
+    id 'com.android.application'
+}
+
+def cfg = new Properties()
+def cfgFile = rootProject.file("synth-app.properties")
+if (!cfgFile.exists()) {
+    throw new GradleException("Missing synth-app.properties. Run synth-appbuilder build from the pipeline.")
+}
+cfgFile.withInputStream { cfg.load(it) }
+
+def intProp = { String key, int fallback ->
+    def value = cfg.getProperty(key)
+    return value == null || value.trim().isEmpty() ? fallback : Integer.parseInt(value.trim())
+}
+def strProp = { String key, String fallback ->
+    def value = cfg.getProperty(key)
+    return value == null ? fallback : value
+}
+def javaQuoted = { String value ->
+    '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"'
+}
+
+def signingReady =
+    System.getenv("SYNTH_KEYSTORE_FILE") &&
+    System.getenv("SYNTH_KEYSTORE_ALIAS") &&
+    System.getenv("SYNTH_KEYSTORE_PASSWORD") &&
+    System.getenv("SYNTH_KEY_PASSWORD")
+
+android {
+    namespace strProp("APP_ID", "tech.synth.appbuilder.generated")
+    compileSdk intProp("COMPILE_SDK", 35)
+
+    defaultConfig {
+        applicationId strProp("APP_ID", "tech.synth.appbuilder.generated")
+        minSdk intProp("MIN_SDK", 26)
+        targetSdk intProp("TARGET_SDK", 35)
+        versionCode intProp("VERSION_CODE", 1)
+        versionName strProp("VERSION_NAME", "1.0.0")
+
+        resValue "string", "app_name", strProp("APP_NAME", "SYNTH Shop")
+        resValue "color", "brand_primary", strProp("BRAND_PRIMARY", "#111827")
+        resValue "color", "brand_secondary", strProp("BRAND_SECONDARY", "#2563EB")
+        resValue "color", "splash_background", strProp("SPLASH_BACKGROUND", "#FFFFFF")
+        resValue "color", "icon_background", strProp("ICON_BACKGROUND", "#FFFFFF")
+
+        buildConfigField "String", "APP_DISPLAY_NAME", javaQuoted(strProp("APP_NAME", "SYNTH Shop"))
+        buildConfigField "String", "BASE_URL", javaQuoted(strProp("BASE_URL", "https://example.com"))
+        buildConfigField "String", "HOME_URL", javaQuoted(strProp("HOME_URL", "https://example.com"))
+        buildConfigField "String", "SHOP_URL", javaQuoted(strProp("SHOP_URL", "https://example.com"))
+        buildConfigField "String", "CART_URL", javaQuoted(strProp("CART_URL", "https://example.com/cart"))
+        buildConfigField "String", "ACCOUNT_URL", javaQuoted(strProp("ACCOUNT_URL", "https://example.com/account"))
+        buildConfigField "String", "CONTACT_URL", javaQuoted(strProp("CONTACT_URL", "https://example.com"))
+        buildConfigField "String", "PRIVACY_URL", javaQuoted(strProp("PRIVACY_URL", "https://example.com"))
+    }
+
+    signingConfigs {
+        if (signingReady) {
+            release {
+                storeFile file(System.getenv("SYNTH_KEYSTORE_FILE"))
+                storePassword System.getenv("SYNTH_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("SYNTH_KEYSTORE_ALIAS")
+                keyPassword System.getenv("SYNTH_KEY_PASSWORD")
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-debug"
+        }
+        release {
+            minifyEnabled false
+            shrinkResources false
+            if (signingReady) {
+                signingConfig signingConfigs.release
+            }
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        resources {
+            excludes += ["/META-INF/{AL2.0,LGPL2.1}"]
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.core:core-splashscreen:1.0.1'
+    implementation 'androidx.drawerlayout:drawerlayout:1.2.0'
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+    implementation 'com.google.android.material:material:1.12.0'
+}

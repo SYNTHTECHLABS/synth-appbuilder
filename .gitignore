@@ -1,0 +1,28 @@
+node_modules/
+*.log
+logs/
+runtime.json
+server.pid
+config.json
+*.token
+.env
+.env.*
+.DS_Store
+*.tmp
+
+# Android / Gradle build output (keep template/gradle/wrapper/gradle-wrapper.jar)
+**/build/
+.gradle/
+local.properties
+
+# Signing material — never commit
+*.keystore
+*.jks
+signing.env
+keystore.properties
+
+# Built apps
+*.apk
+*.aab
+*.apks
+*.idsig

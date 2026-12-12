@@ -1,0 +1,14 @@
+SYNTH.APPBUILDER
+Copyright 2026 SYNTH
+
+This product is part of the SYNTH.UNIVERSE project
+("Build your own mobile infrastructure").
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The control server has no third-party runtime dependencies
+(pure Node.js standard library). The build step drives an
+external Android toolchain (OpenJDK, Android SDK/build-tools,
+aapt2, apksigner) and Gradle (via a bundled wrapper), which are
+NOT bundled and remain under their own licenses.
+See THIRD_PARTY_NOTICES.md and docs/REQUIREMENTS.md.

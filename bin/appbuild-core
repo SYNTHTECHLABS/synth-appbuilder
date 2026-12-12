@@ -1,0 +1,552 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -Eeuo pipefail
+
+VERSION="0.1.0"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DATA_DIR="${SYNTH_APPBUILDER_DATA_DIR:-$HOME/.local/share/synth/appbuilder}"
+PROJECTS="${DATA_DIR}/projects"
+TEMPLATE="${ROOT}/template"
+OUTPUTS="${DATA_DIR}/outputs"
+WORK_ROOT="${DATA_DIR}/work"
+SECRETS_ROOT="${SYNTH_APPBUILDER_SECRETS:-$HOME/.synth/secrets/appbuilder}"
+AAPT2="${SYNTH_AAPT2:-$(command -v aapt2 2>/dev/null || echo /data/data/com.termux/files/usr/bin/aapt2)}"
+
+C_CYAN='\033[1;36m'
+C_GREEN='\033[1;32m'
+C_YELLOW='\033[1;33m'
+C_RED='\033[1;31m'
+C_RESET='\033[0m'
+
+say()  { printf "${C_CYAN}[SYNTH.AppBuilder]${C_RESET} %s\n" "$*"; }
+ok()   { printf "${C_GREEN}[OK]${C_RESET} %s\n" "$*"; }
+warn() { printf "${C_YELLOW}[WARN]${C_RESET} %s\n" "$*" >&2; }
+die()  { printf "${C_RED}[ERROR]${C_RESET} %s\n" "$*" >&2; exit 1; }
+
+usage() {
+cat <<EOF
+SYNTH.AppBuilder v${VERSION}
+
+Usage:
+  appbuild doctor
+  appbuild new <slug> ["App Name"] ["https://shop.example.com"] ["com.example.shop"]
+  appbuild edit <slug>
+  appbuild icon <slug> <icon.png>
+  appbuild keygen <slug>
+  appbuild build <slug> [debug|release]
+  appbuild bundle <slug>
+  appbuild install <slug>
+  appbuild clean <slug>
+  appbuild info <slug>
+  appbuild version <slug> <versionCode> <versionName>
+
+Examples:
+  appbuild new myshop "My Shop" "https://myshop.example.com" "com.example.myshop"
+  appbuild icon myshop ~/storage/downloads/myshop-icon.png
+  appbuild keygen myshop
+  appbuild build myshop release
+EOF
+}
+
+validate_slug() {
+  [[ "$1" =~ ^[a-z0-9][a-z0-9-]{1,40}$ ]] || die "Invalid slug: $1"
+}
+
+project_dir() { printf '%s/%s' "$PROJECTS" "$1"; }
+project_conf() { printf '%s/%s/app.conf' "$PROJECTS" "$1"; }
+
+require_project() {
+  validate_slug "$1"
+  [[ -f "$(project_conf "$1")" ]] || die "Unknown project '$1'. Create it with: appbuild new $1"
+}
+
+detect_sdk() {
+  local candidates=()
+  [[ -n "${ANDROID_HOME:-}" ]] && candidates+=("$ANDROID_HOME")
+  [[ -n "${ANDROID_SDK_ROOT:-}" ]] && candidates+=("$ANDROID_SDK_ROOT")
+  candidates+=("$HOME/android-sdk" "$HOME/Android/Sdk")
+  local c
+  for c in "${candidates[@]}"; do
+    if [[ -d "$c/platforms" && -d "$c/build-tools" ]]; then
+      printf '%s' "$c"
+      return 0
+    fi
+  done
+  return 1
+}
+
+find_apksigner() {
+  local sdk="$1"
+  find "$sdk/build-tools" -type f -name apksigner 2>/dev/null | sort -V | tail -n1
+}
+
+copy_wrapper() {
+  local dest="$1"
+  # The Gradle wrapper ships inside the template, so it is already present in
+  # the copied build dir. Just ensure it is executable.
+  if [[ -f "$dest/gradlew" && -f "$dest/gradle/wrapper/gradle-wrapper.jar" ]]; then
+    say "Using bundled Gradle wrapper"
+    chmod +x "$dest/gradlew"
+    return 0
+  fi
+
+  if command -v gradle >/dev/null 2>&1; then
+    say "Creating Gradle 8.7 wrapper"
+    (cd "$dest" && gradle wrapper --gradle-version 8.7 --distribution-type bin)
+    chmod +x "$dest/gradlew"
+    return 0
+  fi
+
+  die "No bundled Gradle wrapper and no 'gradle' command found."
+}
+
+doctor() {
+  local fail=0
+  say "Environment doctor"
+
+  if command -v java >/dev/null 2>&1; then
+    ok "$(java -version 2>&1 | head -n1)"
+  else
+    warn "Java missing"; fail=1
+  fi
+
+  if command -v keytool >/dev/null 2>&1; then ok "keytool found"; else warn "keytool missing"; fail=1; fi
+  if command -v jarsigner >/dev/null 2>&1; then ok "jarsigner found"; else warn "jarsigner missing"; fail=1; fi
+  if [[ -x "$AAPT2" ]]; then ok "native Termux aapt2: $AAPT2"; else warn "native Termux aapt2 missing: $AAPT2"; fail=1; fi
+
+  local sdk=""
+  if sdk="$(detect_sdk)"; then
+    ok "Android SDK: $sdk"
+    local platforms
+    platforms="$(find "$sdk/platforms" -maxdepth 1 -type d -name 'android-*' -printf '%f\n' 2>/dev/null | sort -V | tail -n5 | tr '\n' ' ')"
+    printf "    Platforms: %s\n" "${platforms:-unknown}"
+    local aps
+    aps="$(find_apksigner "$sdk" || true)"
+    [[ -n "$aps" ]] && ok "apksigner: $aps" || warn "apksigner not found"
+  else
+    warn "Android SDK not detected"; fail=1
+  fi
+
+  if [[ -f "$TEMPLATE/gradlew" && -f "$TEMPLATE/gradle/wrapper/gradle-wrapper.jar" ]]; then
+    ok "Bundled Gradle wrapper present"
+  elif command -v gradle >/dev/null 2>&1; then
+    ok "System Gradle available for wrapper generation"
+  else
+    warn "No bundled wrapper and no Gradle command"; fail=1
+  fi
+
+  if [[ $fail -eq 0 ]]; then
+    ok "Builder environment ready"
+  else
+    die "Doctor found missing prerequisites."
+  fi
+}
+
+make_new() {
+  local slug="${1:-}"
+  [[ -n "$slug" ]] || die "Missing slug"
+  validate_slug "$slug"
+  local name="${2:-$slug}"
+  local url="${3:-https://example.com}"
+  local appid="${4:-tech.synth.appbuilder.${slug//-/.}}"
+  [[ "$url" =~ ^https:// ]] || die "BASE_URL must use https://"
+  [[ "$appid" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]] || die "Invalid Android applicationId: $appid"
+
+  local p
+  p="$(project_dir "$slug")"
+  [[ ! -e "$p" ]] || die "Project already exists: $p"
+  mkdir -p "$p/assets"
+
+  {
+    printf '%s\n' '# SYNTH.AppBuilder project profile'
+    printf 'APP_NAME=%q\n' "$name"
+    printf 'APP_ID=%q\n' "$appid"
+    printf '\n'
+    printf 'BASE_URL=%q\n' "$url"
+    printf 'HOME_URL=%q\n' "$url/"
+    printf 'SHOP_URL=%q\n' "$url/"
+    printf 'CART_URL=%q\n' "$url/cart"
+    printf 'ACCOUNT_URL=%q\n' "$url/account"
+    printf 'CONTACT_URL=%q\n' "$url/pages/contact"
+    printf 'PRIVACY_URL=%q\n' "$url/policies/privacy-policy"
+    printf '\n'
+    printf '%s\n' 'BRAND_PRIMARY="#111827"'
+    printf '%s\n' 'BRAND_SECONDARY="#2563EB"'
+    printf '%s\n' 'SPLASH_BACKGROUND="#FFFFFF"'
+    printf '%s\n' 'ICON_BACKGROUND="#111827"'
+    printf '\n'
+    printf '%s\n' 'MIN_SDK="26"'
+    printf '%s\n' 'COMPILE_SDK="35"'
+    printf '%s\n' 'TARGET_SDK="35"'
+    printf '\n'
+    printf '%s\n' 'VERSION_CODE="1"'
+    printf '%s\n' 'VERSION_NAME="1.0.0"'
+  } > "$p/app.conf"
+
+  cat > "$p/README.txt" <<EOF
+Drop a transparent square PNG here as:
+  assets/icon.png
+
+Recommended source:
+  1024x1024 PNG
+  important artwork centered inside the safe area
+
+Edit:
+  $p/app.conf
+EOF
+
+  ok "Created profile: $p"
+  printf '\nNext:\n'
+  printf '  nano %q\n' "$p/app.conf"
+  printf '  appbuild icon %q /path/to/icon.png\n' "$slug"
+  printf '  appbuild build %q debug\n' "$slug"
+}
+
+load_conf() {
+  local slug="$1"
+  require_project "$slug"
+  # shellcheck disable=SC1090
+  source "$(project_conf "$slug")"
+
+  : "${APP_NAME:?APP_NAME missing}"
+  : "${APP_ID:?APP_ID missing}"
+  : "${BASE_URL:?BASE_URL missing}"
+  : "${HOME_URL:?HOME_URL missing}"
+  : "${SHOP_URL:?SHOP_URL missing}"
+  : "${CART_URL:?CART_URL missing}"
+  : "${ACCOUNT_URL:?ACCOUNT_URL missing}"
+  : "${CONTACT_URL:?CONTACT_URL missing}"
+  : "${PRIVACY_URL:?PRIVACY_URL missing}"
+  : "${BRAND_PRIMARY:=#111827}"
+  : "${BRAND_SECONDARY:=#2563EB}"
+  : "${SPLASH_BACKGROUND:=#FFFFFF}"
+  : "${ICON_BACKGROUND:=#111827}"
+  : "${MIN_SDK:=26}"
+  : "${COMPILE_SDK:=35}"
+  : "${TARGET_SDK:=35}"
+  : "${VERSION_CODE:=1}"
+  : "${VERSION_NAME:=1.0.0}"
+}
+
+write_properties() {
+  local dest="$1"
+  cat > "$dest/synth-app.properties" <<EOF
+APP_NAME=${APP_NAME}
+APP_ID=${APP_ID}
+BASE_URL=${BASE_URL}
+HOME_URL=${HOME_URL}
+SHOP_URL=${SHOP_URL}
+CART_URL=${CART_URL}
+ACCOUNT_URL=${ACCOUNT_URL}
+CONTACT_URL=${CONTACT_URL}
+PRIVACY_URL=${PRIVACY_URL}
+BRAND_PRIMARY=${BRAND_PRIMARY}
+BRAND_SECONDARY=${BRAND_SECONDARY}
+SPLASH_BACKGROUND=${SPLASH_BACKGROUND}
+ICON_BACKGROUND=${ICON_BACKGROUND}
+MIN_SDK=${MIN_SDK}
+COMPILE_SDK=${COMPILE_SDK}
+TARGET_SDK=${TARGET_SDK}
+VERSION_CODE=${VERSION_CODE}
+VERSION_NAME=${VERSION_NAME}
+EOF
+}
+
+prepare_project() {
+  local slug="$1"
+  load_conf "$slug"
+
+  local sdk
+  sdk="$(detect_sdk)" || die "Android SDK not detected. Run appbuild doctor."
+  [[ -x "$AAPT2" ]] || die "Native Termux aapt2 missing: $AAPT2"
+
+  local build="${WORK_ROOT}/${slug}"
+  mkdir -p "${WORK_ROOT}"
+  rm -rf "$build"
+  cp -a "$TEMPLATE/." "$build/"
+
+  # Package path for generated MainActivity
+  local pkgpath="${APP_ID//./\/}"
+  mkdir -p "$build/app/src/main/java/$pkgpath"
+  mv "$build/app/src/main/java/tech/synth/appbuilder/MainActivity.java" \
+     "$build/app/src/main/java/$pkgpath/MainActivity.java"
+  rm -rf "$build/app/src/main/java/tech" 2>/dev/null || true
+  sed -i "1s/^package tech\\.synth\\.appbuilder;/package ${APP_ID};/" \
+     "$build/app/src/main/java/$pkgpath/MainActivity.java"
+
+  write_properties "$build"
+  printf 'sdk.dir=%s\n' "$sdk" > "$build/local.properties"
+
+  find_project_image() {
+    local base="$1" stem="$2" ext
+    for ext in png jpg jpeg; do
+      [[ -f "${base}/${stem}.${ext}" ]] && { printf '%s' "${base}/${stem}.${ext}"; return 0; }
+    done
+    return 1
+  }
+
+  apply_drawable_image() {
+    local src="$1" resource="$2"
+    local ext="${src##*.}"
+    rm -f       "$build/app/src/main/res/drawable/${resource}.xml"       "$build/app/src/main/res/drawable/${resource}.png"       "$build/app/src/main/res/drawable/${resource}.jpg"       "$build/app/src/main/res/drawable/${resource}.jpeg"
+    cp "$src" "$build/app/src/main/res/drawable/${resource}.${ext}"
+  }
+
+  local assets
+  assets="$(project_dir "$slug")/assets"
+
+  local app_icon=""
+  app_icon="$(find_project_image "$assets" "app-icon" || true)"
+  if [[ -z "$app_icon" && -f "$assets/icon.png" ]]; then app_icon="$assets/icon.png"; fi
+
+  if [[ -n "$app_icon" ]]; then
+    apply_drawable_image "$app_icon" "app_icon_source"
+    ok "Custom app icon applied: $(basename "$app_icon")"
+  else
+    warn "No app icon found; using SYNTH fallback app icon."
+  fi
+
+  local splash_icon=""
+  splash_icon="$(find_project_image "$assets" "splash-icon" || true)"
+  if [[ -n "$splash_icon" ]]; then
+    apply_drawable_image "$splash_icon" "splash_source"
+    ok "Custom splash icon applied: $(basename "$splash_icon")"
+  else
+    warn "No splash image found; using SYNTH fallback splash image."
+  fi
+
+  copy_wrapper "$build"
+  PREPARED_BUILD="$build"
+}
+
+load_signing() {
+  local slug="$1"
+  local envfile="${SECRETS_ROOT}/${slug}/signing.env"
+  [[ -f "$envfile" ]] || die "Signing profile missing. Run: appbuild keygen $slug"
+  # shellcheck disable=SC1090
+  source "$envfile"
+
+  : "${SYNTH_KEYSTORE_FILE:?}"
+  : "${SYNTH_KEYSTORE_ALIAS:?}"
+  : "${SYNTH_KEYSTORE_PASSWORD:?}"
+  : "${SYNTH_KEY_PASSWORD:?}"
+  export SYNTH_KEYSTORE_FILE SYNTH_KEYSTORE_ALIAS SYNTH_KEYSTORE_PASSWORD SYNTH_KEY_PASSWORD
+  [[ -f "$SYNTH_KEYSTORE_FILE" ]] || die "Keystore missing: $SYNTH_KEYSTORE_FILE"
+}
+
+build_app() {
+  local slug="${1:-}"
+  local mode="${2:-debug}"
+  require_project "$slug"
+  [[ "$mode" == "debug" || "$mode" == "release" ]] || die "Mode must be debug or release"
+
+  if [[ "$mode" == "release" ]]; then
+    load_signing "$slug"
+  fi
+
+  say "Preparing $slug ($mode)"
+  local build
+  prepare_project "$slug"
+  build="$PREPARED_BUILD"
+
+  say "Building Android app"
+  if [[ "$mode" == "debug" ]]; then
+    (cd "$build" && ./gradlew --no-daemon :app:assembleDebug)
+  else
+    (cd "$build" && ./gradlew --no-daemon :app:assembleRelease)
+  fi
+
+  load_conf "$slug"
+  mkdir -p "$OUTPUTS"
+  local ts
+  ts="$(date +%Y%m%d-%H%M%S)"
+  local src
+  if [[ "$mode" == "debug" ]]; then
+    src="$build/app/build/outputs/apk/debug/app-debug.apk"
+  else
+    src="$build/app/build/outputs/apk/release/app-release.apk"
+  fi
+  [[ -f "$src" ]] || die "APK output not found: $src"
+
+  local out="${OUTPUTS}/${slug}-v${VERSION_NAME}-${mode}-${ts}.apk"
+  cp "$src" "$out"
+
+  if [[ "$mode" == "release" ]]; then
+    local sdk aps
+    sdk="$(detect_sdk)"
+    aps="$(find_apksigner "$sdk" || true)"
+    if [[ -n "$aps" ]]; then
+      "$aps" verify --verbose --print-certs "$out"
+    fi
+  fi
+
+  sha256sum "$out" > "${out}.sha256"
+  ln -sfn "$out" "${OUTPUTS}/${slug}-latest.apk"
+  printf '%s\n' "$out" > "$(project_dir "$slug")/last-apk.txt"
+
+  ok "APK ready: $out"
+  ok "SHA256: $(cut -d' ' -f1 "${out}.sha256")"
+}
+
+bundle_app() {
+  local slug="${1:-}"
+  require_project "$slug"
+  load_signing "$slug"
+
+  say "Preparing $slug (AAB release)"
+  local build
+  prepare_project "$slug"
+  build="$PREPARED_BUILD"
+  (cd "$build" && ./gradlew --no-daemon :app:bundleRelease)
+
+  load_conf "$slug"
+  mkdir -p "$OUTPUTS"
+  local ts
+  ts="$(date +%Y%m%d-%H%M%S)"
+  local src="$build/app/build/outputs/bundle/release/app-release.aab"
+  [[ -f "$src" ]] || die "AAB output not found: $src"
+  local out="${OUTPUTS}/${slug}-v${VERSION_NAME}-release-${ts}.aab"
+  cp "$src" "$out"
+  jarsigner -verify -verbose -certs "$out" >/dev/null
+  sha256sum "$out" > "${out}.sha256"
+  ln -sfn "$out" "${OUTPUTS}/${slug}-latest.aab"
+  ok "AAB ready: $out"
+}
+
+keygen() {
+  local slug="${1:-}"
+  require_project "$slug"
+  load_conf "$slug"
+
+  local sdir="${SECRETS_ROOT}/${slug}"
+  mkdir -p "$sdir"
+  chmod 700 "$sdir"
+  local ks="$sdir/upload-key.jks"
+  local envfile="$sdir/signing.env"
+
+  if [[ -f "$ks" ]]; then
+    die "Keystore already exists: $ks (refusing to overwrite)"
+  fi
+
+  printf "Create signing key for %s\n" "$APP_NAME"
+  local pass1 pass2
+  read -r -s -p "New keystore password: " pass1; printf '\n'
+  read -r -s -p "Repeat password: " pass2; printf '\n'
+  [[ -n "$pass1" ]] || die "Password cannot be empty"
+  [[ "$pass1" == "$pass2" ]] || die "Passwords do not match"
+
+  keytool -genkeypair \
+    -v \
+    -keystore "$ks" \
+    -alias "upload" \
+    -keyalg RSA \
+    -keysize 2048 \
+    -validity 10000 \
+    -dname "CN=${APP_NAME}, OU=SYNTH.AppBuilder, O=${SYNTH_KEY_ORG:-SYNTH}" \
+    -storepass "$pass1" \
+    -keypass "$pass1"
+
+  {
+    printf 'export SYNTH_KEYSTORE_FILE=%q\n' "$ks"
+    printf 'export SYNTH_KEYSTORE_ALIAS=%q\n' "upload"
+    printf 'export SYNTH_KEYSTORE_PASSWORD=%q\n' "$pass1"
+    printf 'export SYNTH_KEY_PASSWORD=%q\n' "$pass1"
+  } > "$envfile"
+  chmod 600 "$envfile" "$ks"
+  unset pass1 pass2
+
+  ok "Signing profile created: $sdir"
+  warn "Back up upload-key.jks securely. The same key is required for future updates."
+}
+
+set_icon() {
+  local slug="${1:-}" file="${2:-}"
+  require_project "$slug"
+  [[ -f "$file" ]] || die "Icon file not found: $file"
+  case "${file,,}" in
+    *.png) ;;
+    *) die "V0.1 expects a PNG icon." ;;
+  esac
+  cp "$file" "$(project_dir "$slug")/assets/icon.png"
+  ok "Icon installed for $slug"
+}
+
+edit_conf() {
+  local slug="${1:-}"
+  require_project "$slug"
+  "${EDITOR:-nano}" "$(project_conf "$slug")"
+}
+
+install_apk() {
+  local slug="${1:-}"
+  require_project "$slug"
+  local f="$(project_dir "$slug")/last-apk.txt"
+  [[ -f "$f" ]] || die "No APK built yet."
+  local apk
+  apk="$(cat "$f")"
+  [[ -f "$apk" ]] || die "APK missing: $apk"
+  say "Opening Android package installer"
+  if command -v termux-open >/dev/null 2>&1; then
+    termux-open --view "$apk"
+  else
+    die "termux-open not found. APK: $apk"
+  fi
+}
+
+clean_project() {
+  local slug="${1:-}"
+  require_project "$slug"
+  rm -rf "${WORK_ROOT}/${slug}"
+  ok "Build workspace cleaned for $slug"
+}
+
+info_project() {
+  local slug="${1:-}"
+  require_project "$slug"
+  load_conf "$slug"
+  cat <<EOF
+Project:       $slug
+App name:      $APP_NAME
+ApplicationId: $APP_ID
+Base URL:      $BASE_URL
+Home:          $HOME_URL
+Shop:          $SHOP_URL
+Cart:          $CART_URL
+Account:       $ACCOUNT_URL
+Version:       $VERSION_NAME ($VERSION_CODE)
+SDK:           min=$MIN_SDK compile=$COMPILE_SDK target=$TARGET_SDK
+Config:        $(project_conf "$slug")
+Icon:          $(project_dir "$slug")/assets/icon.png
+Signing:       ${SECRETS_ROOT}/${slug}/signing.env
+Outputs:       $OUTPUTS
+EOF
+}
+
+set_version() {
+  local slug="${1:-}" code="${2:-}" name="${3:-}"
+  require_project "$slug"
+  [[ "$code" =~ ^[0-9]+$ ]] || die "versionCode must be numeric"
+  [[ -n "$name" ]] || die "versionName missing"
+  local conf
+  conf="$(project_conf "$slug")"
+  sed -i "s/^VERSION_CODE=.*/VERSION_CODE=\"${code}\"/" "$conf"
+  sed -i "s/^VERSION_NAME=.*/VERSION_NAME=\"${name}\"/" "$conf"
+  ok "Version updated: $name ($code)"
+}
+
+cmd="${1:-help}"
+shift || true
+case "$cmd" in
+  doctor) doctor ;;
+  new) make_new "$@" ;;
+  edit) edit_conf "$@" ;;
+  icon) set_icon "$@" ;;
+  keygen) keygen "$@" ;;
+  build) build_app "$@" ;;
+  bundle) bundle_app "$@" ;;
+  install) install_apk "$@" ;;
+  clean) clean_project "$@" ;;
+  info) info_project "$@" ;;
+  version) set_version "$@" ;;
+  help|-h|--help) usage ;;
+  *) usage; die "Unknown command: $cmd" ;;
+esac

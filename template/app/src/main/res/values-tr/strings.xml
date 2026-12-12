@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_home">Ana Sayfa</string>
+    <string name="menu_shop">Mağaza</string>
+    <string name="menu_cart">Sepet</string>
+    <string name="menu_account">Hesabım</string>
+    <string name="menu_contact">İletişim</string>
+    <string name="menu_privacy">Gizlilik</string>
+    <string name="menu_reload">Yenile</string>
+    <string name="menu_share">Paylaş</string>
+    <string name="menu_browser">Tarayıcıda aç</string>
+    <string name="offline_title">Bağlantı yok</string>
+    <string name="offline_text">Bu sayfa yüklenemedi.</string>
+    <string name="retry">Tekrar dene</string>
+    <string name="hamburger">Menüyü aç</string>
+    <string name="section_home">Ana Sayfa</string>
+    <string name="section_shop">Mağaza</string>
+    <string name="section_cart">Sepet</string>
+    <string name="section_account">Hesabım</string>
+</resources>

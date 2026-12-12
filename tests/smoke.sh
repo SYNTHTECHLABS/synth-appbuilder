@@ -6,7 +6,8 @@
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SERVER="$HERE/src/server.js"
-TMP="$(mktemp -d "${TMPDIR:-$HOME/.cache}/ab-smoke.XXXXXX")"
+BASE="${TMPDIR:-$HOME/.cache}"; mkdir -p "$BASE"
+TMP="$(mktemp -d "$BASE/ab-smoke.XXXXXX")"
 export SYNTH_APPBUILDER_CONFIG_DIR="$TMP/config"
 export SYNTH_APPBUILDER_DATA_DIR="$TMP/data"
 export SYNTH_APPBUILDER_DOWNLOADS="$TMP/downloads"

@@ -2,7 +2,7 @@
 
 # SYNTH.APPBUILDER
 
-**Project page:** [synthtechlabs.github.io/projects/appbuilder](https://synthtechlabs.github.io/projects/appbuilder/) · **All SYNTH.UNIVERSE tools:** [synthtechlabs.github.io](https://synthtechlabs.github.io/)
+**Project page:** [synthtechlabs.github.io/projects/appbuilder](https://synthtechlabs.github.io/projects/appbuilder/) · **All SYNTH.UNIVERSE tools:** [synthtechlabs.github.io](https://synthtechlabs.github.io/) · **Help:** [support](https://synthtechlabs.github.io/support/)
 
 > Part of **SYNTH.UNIVERSE** · Status: **BETA** — installed and set up through the SYNTH.CONTROL launcher on a Galaxy Fold 7 (Termux, Node 24, JDK 21, Android SDK 35). A real debug APK of the neutral template was built end-to-end on the device (~1 minute, 5.6 MB, signature verified). Release signing/AAB and store-specific apps are covered by the ported engine but were not re-run in this test round. Screenshots to follow.
 
@@ -65,3 +65,16 @@ appbuild verify <slug>
 - Not yet run end-to-end on a clean second device → labelled **BETA**.
 
 See `BLUEPRINT.md`, `SECURITY.md`, `docs/REQUIREMENTS.md`, `CHANGELOG.md`. Licensed under Apache-2.0.
+
+<!-- credits -->
+## Credits
+
+SYNTH.APPBUILDER builds on the work of these projects. Thank you!
+
+- [Termux](https://termux.dev/) — Termux contributors
+- [Node.js](https://nodejs.org/) — OpenJS Foundation
+- [Gradle and the Android SDK](https://gradle.org/) — Gradle Inc. and Google
+- [Shopify Admin API](https://shopify.dev/) — Shopify
+
+All credits: [synthtechlabs.github.io/credits/](https://synthtechlabs.github.io/credits/). Names and logos belong to their owners; this project is independent and not affiliated with them.
+<!-- /credits -->

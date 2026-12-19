@@ -1,6 +1,6 @@
 # SYNTH.APPBUILDER
 
-> Part of **SYNTH.UNIVERSE** · Status: **BETA** — not yet device-tested; screenshots to follow.
+> Part of **SYNTH.UNIVERSE** · Status: **BETA** — installed and set up through the SYNTH.CONTROL launcher on a Galaxy Fold 7 (Termux, Node 24); the toolchain doctor and project creation work. The Gradle build engine is ported from the author's production setup; a full APK build was not re-run in the latest test round (needs the Android SDK, ~2 GB free memory). Screenshots to follow.
 
 Turn a store URL (Shopify or any https site) into an **installable, signed Android
 APK** — guided and fully local. A small zero-dependency Node control server drives a

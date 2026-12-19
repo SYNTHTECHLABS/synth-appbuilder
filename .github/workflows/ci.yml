@@ -15,3 +15,5 @@ jobs:
         run: for f in bin/appbuild bin/appbuild-mirror bin/appbuild-core scripts/synth-appbuilder install.sh update.sh uninstall.sh tests/smoke.sh; do bash -n "$f"; done
       - name: Smoke test (control server, no Gradle build)
         run: bash tests/smoke.sh
+      - name: Setup takes effect without restart
+        run: mkdir -p ~/.cache && bash tests/setup-live.sh

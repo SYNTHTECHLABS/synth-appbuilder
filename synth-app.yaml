@@ -1,7 +1,7 @@
 schema: 1
 id: appbuilder
 name: SYNTH.APPBUILDER
-version: 0.1.1
+version: 0.1.2
 category: infrastructure
 runtime: termux
 standalone: true

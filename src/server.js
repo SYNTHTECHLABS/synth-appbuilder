@@ -19,7 +19,7 @@ const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'bin', 'appbuild');
 const HOME = process.env.HOME || '';
 
-const app = kit.create({ slug: 'appbuilder', name: 'SYNTH.APPBUILDER', version: '0.1.1', defaultPort: 4912, webDir: path.join(ROOT, 'web') });
+const app = kit.create({ slug: 'appbuilder', name: 'SYNTH.APPBUILDER', version: '0.1.2', defaultPort: 4912, webDir: path.join(ROOT, 'web') });
 
 const DATA_DIR = app.DATA_DIR;
 const PROJECTS = path.join(DATA_DIR, 'projects');

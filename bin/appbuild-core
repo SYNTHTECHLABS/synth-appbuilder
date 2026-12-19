@@ -350,9 +350,9 @@ build_app() {
 
   say "Building Android app"
   if [[ "$mode" == "debug" ]]; then
-    (cd "$build" && ./gradlew --no-daemon :app:assembleDebug)
+    (cd "$build" && ./gradlew --no-daemon ${SYNTH_APPBUILDER_GRADLE_ARGS:-} :app:assembleDebug)
   else
-    (cd "$build" && ./gradlew --no-daemon :app:assembleRelease)
+    (cd "$build" && ./gradlew --no-daemon ${SYNTH_APPBUILDER_GRADLE_ARGS:-} :app:assembleRelease)
   fi
 
   load_conf "$slug"
@@ -375,7 +375,7 @@ build_app() {
     sdk="$(detect_sdk)"
     aps="$(find_apksigner "$sdk" || true)"
     if [[ -n "$aps" ]]; then
-      "$aps" verify --verbose --print-certs "$out"
+      bash "$aps" verify --verbose --print-certs "$out"
     fi
   fi
 
@@ -396,7 +396,7 @@ bundle_app() {
   local build
   prepare_project "$slug"
   build="$PREPARED_BUILD"
-  (cd "$build" && ./gradlew --no-daemon :app:bundleRelease)
+  (cd "$build" && ./gradlew --no-daemon ${SYNTH_APPBUILDER_GRADLE_ARGS:-} :app:bundleRelease)
 
   load_conf "$slug"
   mkdir -p "$OUTPUTS"

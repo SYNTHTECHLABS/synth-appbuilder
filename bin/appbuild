@@ -75,9 +75,9 @@ verify_release_key_match() {
   mkdir -p "$(dirname "$report")"
 
   echo "[SIGNING] Verifying APK cryptographically..."
-  "$aps" verify --verbose --print-certs "$apk"
+  bash "$aps" verify --verbose --print-certs "$apk"
 
-  signer_line="$("$aps" verify --print-certs "$apk" 2>/dev/null | grep -i -m1 'Signer #1 certificate SHA-256 digest:' || true)"
+  signer_line="$(bash "$aps" verify --print-certs "$apk" 2>/dev/null | grep -i -m1 'Signer #1 certificate SHA-256 digest:' || true)"
   apk_sha="$(printf '%s\n' "$signer_line" | sed 's/.*digest:[[:space:]]*//' | normalize_hex)"
 
   key_line="$(keytool -list -v \

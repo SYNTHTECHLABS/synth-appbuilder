@@ -87,3 +87,12 @@ appbuild doctor
 ```
 Reports Node, Java, aapt2, SDK platform/build-tools and the bundled wrapper. The
 dashboard turns green when all of these are present.
+
+## 8. Low-memory phones
+Gradle asks for a 2 GB heap (`template/gradle.properties`). If the phone has little free RAM, pass smaller limits to every Gradle run:
+
+```bash
+export SYNTH_APPBUILDER_GRADLE_ARGS="-Dorg.gradle.jvmargs=-Xmx1100m -Dkotlin.daemon.jvm.options=-Xmx512m -Dorg.gradle.workers.max=2"
+appbuild build <project> debug
+```
+A debug build of the template succeeded on a Galaxy Fold 7 with these values while other services kept running.

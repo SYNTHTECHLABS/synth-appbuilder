@@ -74,10 +74,16 @@ verify_apk_file() {
     echo "APK: $apk"
     echo "UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo
-    "$aps" verify --verbose --print-certs "$apk"
-    echo
-    echo "SIGNATURE_VERIFY: PASS"
+    # apksigner ships with a /bin/bash shebang that does not exist on Termux -> always run it through bash.
+    if bash "$aps" verify --verbose --print-certs "$apk"; then
+      echo
+      echo "SIGNATURE_VERIFY: PASS"
+    else
+      echo
+      echo "SIGNATURE_VERIFY: FAIL"
+    fi
   } 2>&1 | tee "$report"
+  grep -q '^SIGNATURE_VERIFY: PASS' "$report"
 }
 
 verify_aab_file() {
@@ -88,10 +94,15 @@ verify_aab_file() {
     echo "AAB: $aab"
     echo "UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo
-    jarsigner -verify -verbose -certs "$aab"
-    echo
-    echo "SIGNATURE_VERIFY: PASS"
+    if jarsigner -verify -verbose -certs "$aab"; then
+      echo
+      echo "SIGNATURE_VERIFY: PASS"
+    else
+      echo
+      echo "SIGNATURE_VERIFY: FAIL"
+    fi
   } 2>&1 | tee "$report"
+  grep -q '^SIGNATURE_VERIFY: PASS' "$report"
 }
 
 mirror_apk() {

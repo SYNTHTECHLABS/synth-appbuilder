@@ -2,6 +2,15 @@
 
 All notable changes to this blueprint. Versioning is pre-1.0; expect breaking changes.
 
+## [0.1.2] — 2026-12-19
+
+### Fixed
+- **Signature report no longer says PASS when verification did not run.** `appbuild-mirror` printed `SIGNATURE_VERIFY: PASS` unconditionally; on Termux `apksigner` (shebang `/bin/bash`) could not even start and the report still claimed success. Verification now runs `apksigner` via `bash`, reports `FAIL` on a non-zero exit and returns a non-zero status. Same fix for AAB (`jarsigner`).
+
+### Added
+- `SYNTH_APPBUILDER_GRADLE_ARGS` to pass extra Gradle arguments (e.g. a smaller heap on low-memory phones), documented in `docs/REQUIREMENTS.md`.
+- Verified: a debug APK of the template builds end-to-end on a Galaxy Fold 7.
+
 ## [0.1.1] — 2026-12-19
 
 ### Fixed

@@ -17,4 +17,4 @@ dependencies:
     - { name: gradle, note: "bundled 8.7 wrapper in template/ — not installed globally; distribution downloaded on first build" }
     - { name: termux-setup-storage, note: "for exporting APK/AAB to the Downloads folder" }
 permissions: { android_storage: true, root: false }
-release: { status: alpha, visibility: private, license: Apache-2.0 }
+release: { visibility: private, license: Apache-2.0 }

@@ -1,6 +1,6 @@
 # BLUEPRINT — SYNTH.APPBUILDER
 
-> Part of **SYNTH.UNIVERSE** · Status: **ALPHA** — see the README for what has been tested.
+> Part of **SYNTH.UNIVERSE** · See the README for what has been tested.
 
 ## Purpose
 Store URL → installable, **signed** Android APK/AAB. A local, zero-dependency Node

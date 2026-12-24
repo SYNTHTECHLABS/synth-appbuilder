@@ -4,7 +4,7 @@
 
 **Project page:** [synthtechlabs.github.io/projects/appbuilder](https://synthtechlabs.github.io/projects/appbuilder/) · **All SYNTH.UNIVERSE tools:** [synthtechlabs.github.io](https://synthtechlabs.github.io/) · **Help:** [support](https://synthtechlabs.github.io/support/)
 
-> Part of **SYNTH.UNIVERSE** · Status: **ALPHA** — installed and set up through the SYNTH.CONTROL launcher on a Galaxy Fold 7 (Termux, Node 24, JDK 21, Android SDK 35). A real debug APK of the neutral template was built end-to-end on the device (~1 minute, 5.6 MB, signature verified). Release signing/AAB and store-specific apps are covered by the ported engine but were not re-run in this test round. Screenshots to follow.
+> Part of **SYNTH.UNIVERSE** · Tested: installed and set up through the SYNTH.CONTROL launcher on a Galaxy Fold 7 (Termux, Node 24, JDK 21, Android SDK 35). A real debug APK of the neutral template was built end-to-end on the device (~1 minute, 5.6 MB, signature verified). Release signing/AAB and store-specific apps are covered by the ported engine but were not re-run in this test round. Screenshots to follow.
 
 Turn a store URL (Shopify or any https site) into an **installable, signed Android
 APK** — guided and fully local. A small zero-dependency Node control server drives a
@@ -62,7 +62,7 @@ appbuild verify <slug>
   rewrite of your storefront.
 - Release signing requires a keystore **you** create and back up; losing it blocks
   future updates of a published app.
-- Not yet run end-to-end on a clean second device → labelled **ALPHA**.
+- Not yet run end-to-end on a clean second device.
 
 See `BLUEPRINT.md`, `SECURITY.md`, `docs/REQUIREMENTS.md`, `CHANGELOG.md`. Licensed under Apache-2.0.
 
